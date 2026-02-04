@@ -6,27 +6,48 @@
 //
 
 import SwiftUI
-import SwiftData
 
 @main
 struct StreamflixApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+    @StateObject private var appState = AppState()
+    
+    init() {
+        // Initialize CometChat on app startup
+        CometChatManager.shared.initialize { success, error in
+            if success {
+                print("✅ CometChat ready for use")
+            } else {
+                print("⚠️ CometChat not initialized - add SDK to enable chat")
+            }
         }
-    }()
-
+    }
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environmentObject(appState)
+                .preferredColorScheme(.dark)
+                .onReceive(appState.$isLoggedIn) { isLoggedIn in
+                    // Sync CometChat login with app login
+                    if isLoggedIn, let user = appState.currentUser {
+                        // Login to CometChat when user logs in
+                        let uid = user.email.replacingOccurrences(of: "@", with: "-")
+                            .replacingOccurrences(of: ".", with: "-")
+                        CometChatManager.shared.createAndLoginUser(
+                            uid: uid,
+                            name: user.name
+                        ) { success, _ in
+                            if success {
+                                print("✅ CometChat user logged in")
+                            }
+                        }
+                    } else if !isLoggedIn {
+                        // Logout from CometChat when user logs out
+                        CometChatManager.shared.logout { _ in
+                            print("✅ CometChat user logged out")
+                        }
+                    }
+                }
         }
-        .modelContainer(sharedModelContainer)
     }
 }
